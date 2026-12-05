@@ -70,6 +70,7 @@ STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 PRICE_BASICO = os.getenv("PRICE_BASICO", "")      # Price ID Stripe $99/mes
 PRICE_PRO = os.getenv("PRICE_PRO", "")            # Price ID Stripe $199/mes
+PRICE_DIARIO = os.getenv("PRICE_DIARIO", "")      # Price ID Stripe $5/día
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 POLL_INTERVAL_SECONDS = int(os.getenv("POLL_INTERVAL_SECONDS", "60"))
@@ -598,7 +599,7 @@ class ResultadoIn(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    plan: str = Field(pattern="^(BASICO|PRO)$")
+    plan: str = Field(pattern="^(BASICO|PRO|DIARIO)$")
     email: Optional[str] = None
     user_id: Optional[str] = None
 
@@ -705,12 +706,13 @@ def _stripe_client():
 @app.post("/api/checkout")
 async def checkout(datos: CheckoutIn) -> dict:
     stripe = _stripe_client()
-    price_id = PRICE_BASICO if datos.plan == "BASICO" else PRICE_PRO
+    price_id = {"BASICO": PRICE_BASICO, "PRO": PRICE_PRO,
+                "DIARIO": PRICE_DIARIO}.get(datos.plan)
     if stripe is None or not price_id:
         return JSONResponse(
             status_code=503,
             content={"ok": False, "error": "Stripe no configurado: faltan llaves",
-                     "detalle": ("Faltan STRIPE_SECRET_KEY y/o PRICE_BASICO/PRICE_PRO "
+                     "detalle": ("Faltan STRIPE_SECRET_KEY y/o PRICE_BASICO/PRICE_PRO/PRICE_DIARIO "
                                  "en las variables de entorno de Render.")})
     try:
         session = stripe.checkout.Session.create(
