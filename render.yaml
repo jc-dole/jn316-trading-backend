@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: jn316-trading-backend
+    env: python
+    # Región Frankfurt (EU): Binance/Bybit bloquean IPs de EE. UU. y de
+    # varios países; en la UE los endpoints públicos suelen responder.
+    # Si Render cambia la región disponible, elegir la más cercana a la UE.
+    region: frankfurt
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/salud
+    envVars:
+      - key: POLL_INTERVAL_SECONDS
+        value: "60"
+      - key: FRONTEND_URL
+        value: "https://jn316trader.tukatrachito777.workers.dev"
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PRICE_BASICO
+        sync: false
+      - key: PRICE_PRO
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
