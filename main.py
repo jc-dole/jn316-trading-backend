@@ -274,13 +274,26 @@ async def supabase_upsert_perfil(filtros: dict, cambios: dict) -> bool:
 # ---------------------------------------------------------------------------
 # Fuentes de datos — Binance (bapi leaderboard)
 # ---------------------------------------------------------------------------
+# Caché de perfiles de Kopyon (2026-12-05): win rate y drawdown son
+# estadísticas de 90 días que cambian despacio, así que se guardan 6 horas
+# en memoria y no se vuelven a pedir. Junto con pedir posiciones SOLO de
+# los traders que pasan el filtro o son inversos, esto baja el gasto de
+# ~21 consultas por ciclo a ~1-3, para que la llave gratis de Kopyon
+# (10,000 consultas/mes) alcance 24/7. Sin esto, la llave se acabaría
+# en horas.
+_PERFIL_CACHE: dict[str, tuple[dict, datetime]] = {}
+PERFIL_CACHE_TTL_SEGUNDOS = int(os.getenv("KOPYON_PERFIL_CACHE_SEGUNDOS", "21600"))
+
+
 async def fetch_binance_traders(client: httpx.AsyncClient) -> list[dict]:
     """
     Traders de Binance vía Kopyon (espejo público del leaderboard de
     Binance Futures: ranking + perfil + posiciones abiertas).
     - Ranking ROI 90 días, solo traders que comparten posiciones.
-    - Perfil por trader: ROI 90d, win rate y max drawdown (fracciones -> %).
-    - Posiciones abiertas (UM): símbolo + lado LONG/SHORT -> ALZA/BAJA.
+    - Perfil por trader: ROI 90d, win rate y max drawdown (fracciones -> %),
+      guardado en caché 6 h porque son estadísticas lentas.
+    - Posiciones abiertas (UM): símbolo + lado LONG/SHORT -> ALZA/BAJA,
+      pedidas SOLO a los traders que pasan el filtro o son inversos.
     Si Kopyon no responde, devuelve [] y deja constancia en
     estado.fuentes — NUNCA inventa traders.
     El endpoint bapi original de Binance fue retirado (HTTP 404 verificado
@@ -304,6 +317,7 @@ async def fetch_binance_traders(client: httpx.AsyncClient) -> list[dict]:
         data = r.json().get("data", {}) if isinstance(r.json(), dict) else {}
         items = data.get("traders", []) or []
         traders: list[dict] = []
+        ahora = datetime.now(timezone.utc)
         for item in items[:KOPYON_MAX_TRADERS]:
             tid = str(item.get("traderId") or "")
             nombre = item.get("name") or f"trader_{tid[:8]}"
@@ -313,46 +327,67 @@ async def fetch_binance_traders(client: httpx.AsyncClient) -> list[dict]:
                 "roi90": _a_float(item.get("roi")),
                 "win": None, "drawdown": None,
                 "posiciones": [],
+                "tid": tid,
             }
             if tid:
-                # Perfil: win rate y drawdown (fracciones 0-1 -> %).
-                try:
-                    pr = await client.get(
-                        f"{KOPYON_API_BASE}/v5/binance-smart-money/traderProfile",
-                        params={"traderId": tid}, headers=headers)
-                    if pr.status_code == 200:
-                        d = pr.json().get("data", {}) if isinstance(pr.json(), dict) else {}
-                        sd = d.get("sourceDetails") or {}
-                        win = _a_float(sd.get("winRate"))
-                        trader["win"] = win * 100.0 if win is not None else None
-                        dd = _a_float(sd.get("maxDrawdown"))
-                        trader["drawdown"] = dd * 100.0 if dd is not None else None
-                        roi = _a_float(d.get("roi"))
-                        if roi is not None:
-                            trader["roi90"] = roi
-                except Exception as e:  # noqa: BLE001 - perfil opcional
-                    log.warning("Kopyon perfil %s error: %s", tid, e)
-                # Posiciones abiertas (UM): símbolo + LONG/SHORT.
-                try:
-                    pos = await client.get(
-                        f"{KOPYON_API_BASE}/v5/binance-smart-money/openPositions",
-                        params={"traderId": tid, "marketType": "UM"},
-                        headers=headers)
-                    if pos.status_code == 200:
-                        pd = pos.json().get("data", {}) if isinstance(pos.json(), dict) else {}
-                        for p in pd.get("positions", []) or []:
-                            par = CRYPTO_MAP.get(str(p.get("symbol", "")).upper())
-                            if not par:
-                                continue
-                            lado = str(p.get("side", "")).upper()
-                            direccion = ("ALZA" if lado == "LONG" else
-                                         "BAJA" if lado == "SHORT" else None)
-                            if direccion:
-                                trader["posiciones"].append(
-                                    {"par": par, "direccion": direccion})
-                except Exception as e:  # noqa: BLE001 - posiciones opcionales
-                    log.warning("Kopyon posiciones %s error: %s", tid, e)
+                # Perfil: de caché si está fresco; si no, se pide y se guarda.
+                perfil = None
+                cached = _PERFIL_CACHE.get(tid)
+                if cached and (ahora - cached[1]).total_seconds() < PERFIL_CACHE_TTL_SEGUNDOS:
+                    perfil = cached[0]
+                else:
+                    try:
+                        pr = await client.get(
+                            f"{KOPYON_API_BASE}/v5/binance-smart-money/traderProfile",
+                            params={"traderId": tid}, headers=headers)
+                        if pr.status_code == 200:
+                            d = pr.json().get("data", {}) if isinstance(pr.json(), dict) else {}
+                            sd = d.get("sourceDetails") or {}
+                            perfil = {
+                                "win": _a_float(sd.get("winRate")),
+                                "drawdown": _a_float(sd.get("maxDrawdown")),
+                                "roi": _a_float(d.get("roi")),
+                            }
+                            _PERFIL_CACHE[tid] = (perfil, ahora)
+                    except Exception as e:  # noqa: BLE001 - perfil opcional
+                        log.warning("Kopyon perfil %s error: %s", tid, e)
+                if perfil:
+                    win = perfil.get("win")
+                    trader["win"] = win * 100.0 if win is not None else None
+                    dd = perfil.get("drawdown")
+                    trader["drawdown"] = dd * 100.0 if dd is not None else None
+                    roi = perfil.get("roi")
+                    if roi is not None:
+                        trader["roi90"] = roi
             traders.append(trader)
+        # Posiciones abiertas (UM): SOLO para los que pasan el filtro o
+        # son inversos; los demás no generan señal y no vale gastar la
+        # consulta. Símbolo + lado LONG/SHORT -> ALZA/BAJA.
+        for trader in traders:
+            if not (trader_pasa_filtro(trader) or trader_es_inverso(trader)):
+                continue
+            tid = trader.get("tid") or ""
+            if not tid:
+                continue
+            try:
+                pos = await client.get(
+                    f"{KOPYON_API_BASE}/v5/binance-smart-money/openPositions",
+                    params={"traderId": tid, "marketType": "UM"},
+                    headers=headers)
+                if pos.status_code == 200:
+                    pd = pos.json().get("data", {}) if isinstance(pos.json(), dict) else {}
+                    for p in pd.get("positions", []) or []:
+                        par = CRYPTO_MAP.get(str(p.get("symbol", "")).upper())
+                        if not par:
+                            continue
+                        lado = str(p.get("side", "")).upper()
+                        direccion = ("ALZA" if lado == "LONG" else
+                                     "BAJA" if lado == "SHORT" else None)
+                        if direccion:
+                            trader["posiciones"].append(
+                                {"par": par, "direccion": direccion})
+            except Exception as e:  # noqa: BLE001 - posiciones opcionales
+                log.warning("Kopyon posiciones %s error: %s", tid, e)
         fuente.update({"estado": "ok", "detalle": f"{len(traders)} traders leídos",
                        "ultimo_ok": datetime.now(timezone.utc).isoformat()})
         return traders
