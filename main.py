@@ -115,6 +115,7 @@ def crear_cliente_http(timeout: float = 20.0) -> httpx.AsyncClient:
 PARES_VALIDOS = {
     "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD",
     "EUR/JPY", "GBP/JPY", "BTC/USD", "ETH/USD", "LTC/USD", "XRP/USD",
+    "SOL/USD", "DOGE/USD", "BNB/USD", "ADA/USD", "LINK/USD", "AVAX/USD",
     "GOLD", "EUR/USD OTC", "GBP/USD OTC",
 }
 # Traducción de símbolos cripto de Binance/Bybit a pares de OlympTrade.
@@ -123,6 +124,12 @@ CRYPTO_MAP = {
     "ETHUSDT": "ETH/USD",
     "LTCUSDT": "LTC/USD",
     "XRPUSDT": "XRP/USD",
+    "SOLUSDT": "SOL/USD",
+    "DOGEUSDT": "DOGE/USD",
+    "BNBUSDT": "BNB/USD",
+    "ADAUSDT": "ADA/USD",
+    "LINKUSDT": "LINK/USD",
+    "AVAXUSDT": "AVAX/USD",
     "BTCUSD": "BTC/USD",
     "ETHUSD": "ETH/USD",
 }
