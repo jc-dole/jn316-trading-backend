@@ -47,6 +47,33 @@ endpoints públicos suelen responder. Tras desplegar, comprobar
   trader, origen: "Binance"|"Bybit", tipo: "Normal"|"Confluencia"|"Inversa",
   timestamp}`.
 
+## Señales Muse (analista propio, 2026-12-07)
+
+Kopyon no emite señales (owais pasa el filtro pero no tiene posiciones
+abiertas), así que el analista propio (`~/workspace/olymptrade-analista/`)
+publica las suyas en `POST /api/senales-muse` con el puente
+`publicar_jn316.py` (corre `analisis.py` cada 7 min, 24/7):
+
+- **Forex pendiente** (modo `Forex`): entra cuando el precio llega al
+  disparador. **Fixed Time pendiente y de mercado** (modo `Fixed Time`,
+  cripto OTC): la pendiente entra por disparador; la de mercado entra EN
+  ESE MINUTO (`hora_entrada`, HH:MM hora de México) y se vence en ~2 min.
+  Las de mercado Forex web NO se publican.
+- Señal Muse: `{par, direccion: "CALL"|"PUT", modo: "Forex"|"Fixed Time",
+  tipo_orden: "pendiente"|"mercado", hora_entrada: "HH:MM",
+  precio_disparador, sl, multiplicador, monto: 20, fuente: "Muse",
+  timestamp}`. Se muestra en la app en una tarjeta distinta ("Señal Muse")
+  con su nota honesta de backtest (WR 53%, PF 1.07, 5 días, 2,296
+  operaciones): no garantiza ganancias.
+- **Autenticación:** cabecera `X-Muse-Key` == variable `MUSE_SIGNAL_KEY`
+  (Render). La llave vive SOLO en `backend/.muse-signal-key` (local, fuera
+  de git) y en Render; nunca en el código ni en GitHub.
+- **Persistencia:** tabla `ot_senales_muse` (migración
+  `supabase/migracion-senales-muse.sql`; `ot_senales` no sirve: sus CHECKs
+  solo permiten ALZA/BAJA, Binance/Bybit y Normal/Confluencia/Inversa). Al
+  arrancar, el backend recarga las activas recientes de Supabase para que
+  sobrevivan a reinicios de Render. Ver `DESPLIEGUE-SENALES-MUSE.md`.
+
 ## API
 
 | Método | Ruta | Descripción |
@@ -54,6 +81,7 @@ endpoints públicos suelen responder. Tras desplegar, comprobar
 | `GET` | `/` | Info del servicio |
 | `GET` | `/api/salud` | Estado general, fuentes (con su estado real), traders filtrados, última señal, pares pausados, precios |
 | `GET` | `/api/senales` | Últimas 20 señales |
+| `POST` | `/api/senales-muse` | Recibe UNA señal del analista Muse (puente `publicar_jn316.py`). Cabecera `X-Muse-Key` == `MUSE_SIGNAL_KEY` (env). Solo pendientes (Forex/Fixed Time) y Fixed Time de mercado; sin llave en el servidor → **503**; clave mala → **401**; duplicada (mismo par+disparador 10 min, o mismo par+dirección FT 5 min) → `{"duplicada": true}`. Difunde por WS y guarda en Supabase (`ot_senales_muse`) si hay llaves |
 | `GET` | `/api/precios` | Precios en vivo de referencia (Binance Vision) |
 | `POST` | `/api/resultado` | `{par, resultado: "GANADA"\|"PERDIDA"}` — alimenta la pausa inteligente; guarda en Supabase (`ot_resultados`) si hay llaves, si no en memoria + log |
 | `POST` | `/api/checkout` | `{plan: "BASICO"\|"PRO", email?, user_id?}` — crea Stripe Checkout Session de suscripción. Sin llaves → **503 "Stripe no configurado: faltan llaves"** |

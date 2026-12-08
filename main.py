@@ -44,9 +44,20 @@ Lógica de señales (exacta, según especificación):
   pausan las señales de ese par durante 1 hora.
 
 Stripe: SOLO variables de entorno. Ninguna llave real en el código.
+
+Señales Muse (analista propio, 2026-12-07): Kopyon no emite señales,
+así que el analista propio publica las suyas en POST /api/senales-muse
+con el puente publicar_jn316.py: Forex pendiente y Fixed Time
+(pendiente y de mercado, con hora_entrada HH:MM hora de México).
+Autenticación con X-Muse-Key == MUSE_SIGNAL_KEY (env). Persistencia
+en la tabla ot_senales_muse (ot_senales no sirve: sus CHECKs solo
+permiten ALZA/BAJA, Binance/Bybit y Normal/Confluencia/Inversa).
+La app las muestra en tarjeta distinta ("Señal Muse") con la nota
+honesta del backtest (WR 53%, PF 1.07): no garantizan ganancias.
 """
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -81,6 +92,20 @@ KOPYON_API_BASE = os.getenv("KOPYON_API_BASE", "https://api.kopyon.com")
 KOPYON_API_KEY = os.getenv("KOPYON_API_KEY", "")
 KOPYON_MAX_TRADERS = int(os.getenv("KOPYON_MAX_TRADERS", "10"))
 BYBIT_API_BASE = os.getenv("BYBIT_API_BASE", "https://api.bybit.com")
+# Señales Muse (analista propio, órdenes pendientes): el puente
+# ~/workspace/olymptrade-analista/publicar_jn316.py publica SOLO
+# señales PENDIENTES (disparador + STL) en POST /api/senales-muse,
+# autenticado con esta llave compartida. La llave NUNCA va en el
+# código: es la variable de entorno MUSE_SIGNAL_KEY en Render y el
+# archivo local backend/.muse-signal-key (fuera de git).
+MUSE_SIGNAL_KEY = os.getenv("MUSE_SIGNAL_KEY", "")
+# Dedup del endpoint: mismo par + mismo disparador dentro de esta
+# ventana (s) no se vuelve a registrar (defensa adicional al dedup
+# del puente, que es de 1 h por par+dirección).
+MUSE_SIGNAL_DEDUP_SEGUNDOS = int(os.getenv("MUSE_SIGNAL_DEDUP_SEGUNDOS", "600"))
+# Dedup de Fixed Time de mercado: mismo par + misma dirección dentro
+# de esta ventana (s) no se vuelve a registrar.
+MUSE_SIGNAL_DEDUP_FT_SEGUNDOS = int(os.getenv("MUSE_SIGNAL_DEDUP_FT_SEGUNDOS", "300"))
 # URL del frontend (Netlify) a la que Stripe redirige tras el pago.
 # Por defecto el dominio de JN3:16 TRADING; confirmar el real en Render.
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://jn316-trading.netlify.app").rstrip("/")
@@ -141,6 +166,15 @@ PERDIDAS_PARA_PAUSA = 2
 PAUSA_MINUTOS = 60
 COOLDOWN_SENAL_SEGUNDOS = 300  # no repetir misma par+dirección+tipo en 5 min
 
+# Pares que acepta POST /api/senales-muse: los 4 de Forex web (nombres
+# exactos de OlympTrade, SIN OTC) + las criptos del analista, en forma
+# "XXX OTC" (como las ve Dole en su app) o "XXX/USD".
+MUSE_PARES_VALIDOS = (
+    {"EUR/USD", "GBP/USD", "Gold", "AUD/USD"}
+    | {v.replace("/USD", " OTC") for v in CRYPTO_MAP.values()}
+    | set(CRYPTO_MAP.values())
+)
+
 BINANCE_VISION_TICKER = "https://data-api.binance.vision/api/v3/ticker/price"
 
 app = FastAPI(title="JN3:16 TRADING — Backend de señales", version="1.0.0")
@@ -173,6 +207,7 @@ class Estado:
         self.ultima_senal_at: Optional[datetime] = None
         self.senales_emitidas = 0
         self.ultima_emision: dict[tuple, datetime] = {}  # cooldown (par, dir, tipo)
+        self.ultima_senal_muse: dict[tuple, datetime] = {}  # dedup Muse (par, disparador)
         self.resultados: list[dict] = []                # historial en memoria
         self.lock = asyncio.Lock()
 
@@ -276,6 +311,66 @@ async def supabase_upsert_perfil(filtros: dict, cambios: dict) -> bool:
     except Exception as e:  # noqa: BLE001
         log.warning("Supabase upsert ot_perfiles falló: %s", e)
         return False
+
+
+async def cargar_senales_muse_supabase() -> None:
+    """Al arrancar, recupera las señales Muse activas recientes de
+    Supabase (tabla ot_senales_muse) y las mete en el deque, para que
+    sobrevivan a un reinicio de Render (el deque es solo memoria).
+    Si Supabase no está configurado o falla, no pasa nada: el backend
+    arranca igual y las señales nuevas llegan por POST /api/senales-muse.
+    Las señales Kopyon NO se persisten (siguen siendo solo memoria)."""
+    if not supabase_configurado():
+        return
+    try:
+        async with crear_cliente_http(timeout=10) as c:
+            r = await c.get(
+                f"{SUPABASE_URL}/rest/v1/ot_senales_muse",
+                headers={
+                    "apikey": SUPABASE_SERVICE_KEY,
+                    "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+                },
+                params={"estado": "eq.activa", "order": "creado_en.asc",
+                        "limit": "20"},
+            )
+            if r.status_code != 200:
+                log.warning("No se pudieron cargar señales Muse de Supabase: "
+                            "HTTP %s", r.status_code)
+                return
+            cargadas = 0
+            for fila in r.json() or []:
+                try:
+                    senal = {
+                        "par": fila["par"],
+                        "direccion": fila["direccion"],
+                        "temporalidad": ("PENDIENTE" if fila.get("tipo_orden") == "pendiente"
+                                         else "1 MIN"),
+                        "trader": None,
+                        "origen": "Muse",
+                        "tipo": "Señal Muse",
+                        "fuente": "Muse",
+                        "modo": fila.get("modo") or "Forex",
+                        "tipo_orden": fila.get("tipo_orden") or "pendiente",
+                        "tipo_pendiente": fila.get("tipo_pendiente"),
+                        "mercado": fila.get("mercado"),
+                        "hora_entrada": fila.get("hora_entrada"),
+                        "precio_disparador": (float(fila["precio_disparador"])
+                                              if fila.get("precio_disparador") is not None
+                                              else None),
+                        "sl": float(fila["sl"]),
+                        "multiplicador": int(fila["multiplicador"]),
+                        "monto": int(fila.get("monto") or 20),
+                        "timestamp": fila.get("creado_en"),
+                    }
+                except (KeyError, TypeError, ValueError):
+                    continue
+                estado.senales.append(senal)
+                cargadas += 1
+            if cargadas:
+                estado.ultima_senal_at = datetime.now(timezone.utc)
+                log.info("Señales Muse recuperadas de Supabase: %s", cargadas)
+    except Exception as e:  # noqa: BLE001 - no romper el arranque
+        log.warning("Cargar señales Muse de Supabase falló: %s", e)
 
 
 # ---------------------------------------------------------------------------
@@ -626,10 +721,11 @@ async def bucle_heartbeat() -> None:
 
 @app.on_event("startup")
 async def startup() -> None:
+    await cargar_senales_muse_supabase()
     asyncio.create_task(bucle_poll())
     asyncio.create_task(bucle_heartbeat())
-    log.info("JN3:16 TRADING backend iniciado. Stripe configurado: %s | Supabase: %s",
-             bool(STRIPE_SECRET_KEY), supabase_configurado())
+    log.info("JN3:16 TRADING backend iniciado. Stripe configurado: %s | Supabase: %s | Señales Muse: %s",
+             bool(STRIPE_SECRET_KEY), supabase_configurado(), bool(MUSE_SIGNAL_KEY))
 
 
 # ---------------------------------------------------------------------------
@@ -638,6 +734,30 @@ async def startup() -> None:
 class ResultadoIn(BaseModel):
     par: str
     resultado: str = Field(pattern="^(GANADA|PERDIDA)$")
+
+
+class SenalMuseIn(BaseModel):
+    """Señal del analista Muse. Dos formas:
+    - PENDIENTE (Forex web o cripto Fixed Time): entra cuando el
+      precio llega al disparador. Lleva precio_disparador y
+      tipo_pendiente; hora_entrada es la hora en que salió la señal.
+    - MERCADO (solo cripto = Fixed Time): entra EN ESE MINUTO
+      (hora_entrada). Se vence en ~2 min; la app muestra si sigue
+      vigente o ya venció. Las de mercado Forex web NO se publican
+      (no son pendientes ni Fixed Time).
+    modo sale de analisis.py: lo web es Forex, lo cripto es Fixed Time."""
+    par: str
+    direccion: str = Field(pattern="^(CALL|PUT)$")
+    modo: str = Field(pattern="^(Forex|Fixed Time)$")
+    tipo_orden: str = Field(pattern="^(pendiente|mercado)$")
+    hora_entrada: str = Field(pattern=r"^\d{2}:\d{2}$")
+    precio_disparador: Optional[float] = Field(default=None, gt=0)
+    sl: float = Field(gt=0)
+    multiplicador: int = Field(ge=1, le=1000)
+    monto: int = 20
+    tipo_pendiente: Optional[str] = Field(
+        default=None, pattern="^(buy stop|sell stop)$")
+    mercado: str = Field(pattern="^(forex|cripto)$")
 
 
 class CheckoutIn(BaseModel):
@@ -659,8 +779,9 @@ async def raiz() -> dict:
         "servicio": "JN3:16 TRADING — backend de señales",
         "version": "1.0.0",
         "regla": "TODO REAL EN VIVO, NADA SIMULADO",
-        "rest": ["/api/salud", "/api/senales", "/api/precios",
-                 "/api/resultado", "/api/checkout", "/api/cancelar"],
+        "rest": ["/api/salud", "/api/senales", "/api/senales-muse",
+                 "/api/precios", "/api/resultado", "/api/checkout",
+                 "/api/cancelar"],
         "websocket": "/ws",
     }
 
@@ -696,6 +817,120 @@ async def salud() -> dict:
 @app.get("/api/senales")
 async def senales() -> dict:
     return {"senales": list(reversed(estado.senales)), "total": len(estado.senales)}
+
+
+@app.post("/api/senales-muse")
+async def recibir_senal_muse(request: Request, datos: SenalMuseIn) -> dict:
+    """Recibe UNA señal del analista Muse (puente publicar_jn316.py)
+    y la agrega a estado.senales con fuente "Muse".
+    - Autenticación: cabecera X-Muse-Key == MUSE_SIGNAL_KEY (env).
+      Sin llave configurada en el servidor: 503. Clave incorrecta: 401.
+    - Coherencia modo/tipo_orden: pendiente exige disparador +
+      tipo_pendiente (entrada por precio); mercado es solo Fixed Time
+      (entrada en el minuto de hora_entrada) y no lleva disparador.
+    - Dedup: pendiente = mismo par + mismo disparador dentro de
+      MUSE_SIGNAL_DEDUP_SEGUNDOS (10 min); mercado Fixed Time = mismo
+      par + misma dirección dentro de MUSE_SIGNAL_DEDUP_FT_SEGUNDOS
+      (5 min). No se vuelve a registrar.
+    - La señal se difunde por WebSocket y se persiste en Supabase
+      (tabla ot_senales_muse) para que sobreviva a reinicios.
+    - NUNCA se inventa una señal: solo entra lo que el puente publica,
+      y el puente solo publica salida real de analisis.py."""
+    if not MUSE_SIGNAL_KEY:
+        return JSONResponse(
+            status_code=503,
+            content={"ok": False,
+                     "error": "Señales Muse no configuradas: falta MUSE_SIGNAL_KEY "
+                              "en las variables de entorno de Render."})
+    clave = request.headers.get("x-muse-key", "")
+    if not hmac.compare_digest(clave, MUSE_SIGNAL_KEY):
+        return JSONResponse(status_code=401,
+                            content={"ok": False, "error": "Clave no válida."})
+    if datos.par not in MUSE_PARES_VALIDOS:
+        return JSONResponse(status_code=400,
+                            content={"ok": False,
+                                     "error": f"Par no válido: {datos.par}"})
+    if datos.monto != 20:
+        return JSONResponse(status_code=400,
+                            content={"ok": False,
+                                     "error": "El monto debe ser 20."})
+    if datos.tipo_orden == "pendiente":
+        if datos.precio_disparador is None or not datos.tipo_pendiente:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False,
+                         "error": "La señal pendiente exige precio_disparador "
+                                  "y tipo_pendiente."})
+    else:  # mercado: solo Fixed Time, sin disparador
+        if datos.modo != "Fixed Time":
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False,
+                         "error": "La señal de mercado solo se acepta en modo "
+                                  "Fixed Time (cripto)."})
+        if datos.precio_disparador is not None or datos.tipo_pendiente:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False,
+                         "error": "La señal de mercado no lleva disparador."})
+    ahora = datetime.now(timezone.utc)
+    async with estado.lock:
+        if datos.tipo_orden == "pendiente":
+            clave_dedup = (datos.par, round(datos.precio_disparador, 6))
+            ventana = MUSE_SIGNAL_DEDUP_SEGUNDOS
+        else:
+            clave_dedup = (datos.par, datos.direccion, "FT")
+            ventana = MUSE_SIGNAL_DEDUP_FT_SEGUNDOS
+        ultimo = estado.ultima_senal_muse.get(clave_dedup)
+        if ultimo and (ahora - ultimo).total_seconds() < ventana:
+            return {"ok": True, "duplicada": True,
+                    "mensaje": "Señal ya registrada (duplicada dentro de "
+                               "la ventana de dedup)."}
+        estado.ultima_senal_muse[clave_dedup] = ahora
+        senal = {
+            "par": datos.par,
+            "direccion": datos.direccion,
+            "temporalidad": "PENDIENTE" if datos.tipo_orden == "pendiente" else "1 MIN",
+            "trader": None,
+            "origen": "Muse",
+            "tipo": "Señal Muse",
+            "fuente": "Muse",
+            "modo": datos.modo,
+            "tipo_orden": datos.tipo_orden,
+            "tipo_pendiente": datos.tipo_pendiente,
+            "mercado": datos.mercado,
+            "hora_entrada": datos.hora_entrada,
+            "precio_disparador": datos.precio_disparador,
+            "sl": datos.sl,
+            "multiplicador": datos.multiplicador,
+            "monto": datos.monto,
+            "timestamp": ahora.isoformat(),
+        }
+        estado.senales.append(senal)
+        estado.senales_emitidas += 1
+        estado.ultima_senal_at = ahora
+        if datos.tipo_orden == "pendiente":
+            log.info("SEÑAL MUSE %s %s %s pendiente @ %s (SL %s, x%s, hora %s)",
+                     senal["modo"], senal["par"], senal["direccion"],
+                     senal["precio_disparador"], senal["sl"],
+                     senal["multiplicador"], senal["hora_entrada"])
+        else:
+            log.info("SEÑAL MUSE Fixed Time %s %s entrar %s (SL %s, x%s)",
+                     senal["par"], senal["direccion"], senal["hora_entrada"],
+                     senal["sl"], senal["multiplicador"])
+    await ws_manager.difundir({"tipo": "senal", "senal": senal})
+    fila = {"par": senal["par"], "direccion": senal["direccion"],
+            "modo": senal["modo"], "tipo_orden": senal["tipo_orden"],
+            "hora_entrada": senal["hora_entrada"],
+            "tipo_pendiente": senal["tipo_pendiente"],
+            "mercado": senal["mercado"],
+            "precio_disparador": senal["precio_disparador"],
+            "sl": senal["sl"],
+            "multiplicador": senal["multiplicador"], "monto": senal["monto"],
+            "estado": "activa", "creado_en": ahora.isoformat()}
+    guardado = await supabase_insert("ot_senales_muse", fila)
+    return {"ok": True, "duplicada": False, "senal": senal,
+            "guardado_supabase": guardado}
 
 
 @app.get("/api/precios")

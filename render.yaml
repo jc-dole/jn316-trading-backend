@@ -27,3 +27,10 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
+      # Señales Muse (analista propio): llave compartida con el puente
+      # publicar_jn316.py. El VALOR se pone a mano en el dashboard de
+      # Render (copiar de backend/.muse-signal-key, archivo local que
+      # NUNCA se sube a GitHub). Sin esta variable, POST /api/senales-muse
+      # responde 503 y la app sigue con "Esperando señal...".
+      - key: MUSE_SIGNAL_KEY
+        sync: false
