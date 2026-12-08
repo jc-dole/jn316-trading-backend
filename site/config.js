@@ -25,7 +25,9 @@ window.OT_CONFIG = {
 
   /* Videos de Academia (el dueño puede cambiar título y URL desde /admin). */
   VIDEOS_DEFECTO: [
-    { id: "tutorial-senales", titulo: "Cómo leer las señales Muse", archivo: "videos/tutorial-senales.mp4" }
+    { id: "tutorial-senales-1", titulo: "Cómo se lee una señal", archivo: "videos/tutorial-senales-parte1.mp4" },
+    { id: "tutorial-senales-2", titulo: "Forex pendiente",       archivo: "videos/tutorial-senales-parte2.mp4" },
+    { id: "tutorial-senales-3", titulo: "Fixed Time",            archivo: "videos/tutorial-senales-parte3.mp4" }
   ],
 
   PARES: [

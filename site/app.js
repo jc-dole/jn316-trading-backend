@@ -610,7 +610,7 @@
   function videosConfig() {
     /* Videos retirados por Dole (2026-12-07): los 3 primeros de Academia
        ya no se muestran, aunque el teléfono los tenga guardados. */
-    var ELIMINADOS = ["como-copiar", "no-quemar-cuenta", "protector"];
+    var ELIMINADOS = ["como-copiar", "no-quemar-cuenta", "protector", "tutorial-senales"];
     var guardados = lsGet("videos_config", null);
     if (guardados && guardados.length) {
       var vivos = guardados.filter(function (v) { return ELIMINADOS.indexOf(v.id) === -1; });
