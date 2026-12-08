@@ -502,6 +502,20 @@
     return [s.par, s.direccion, s.modo, s.tipo_orden,
             s.precio_disparador == null ? "" : s.precio_disparador].join("|");
   }
+  /* Señales IA ya contadas hoy: cada jugada cuenta una sola vez,
+     aunque se refresque o la app se recargue. */
+  function museVistasHoy() {
+    var v = lsGet("muse_vistas_" + hoyFecha(), []);
+    return Array.isArray(v) ? v : [];
+  }
+  function museMarcarVista(key) {
+    var v = museVistasHoy();
+    if (v.indexOf(key) === -1) { v.push(key); lsSet("muse_vistas_" + hoyFecha(), v); }
+  }
+  function museEnLimite() {
+    var lim = limiteDia();
+    return lim !== null && usoHoy >= lim;
+  }
   function museVigente(s) {
     /* Solo las Fixed Time de mercado se vencen: ~2 min desde que salió.
        Las pendientes valen hasta que el precio llegue al disparador. */
@@ -515,8 +529,13 @@
     if (!card) return;
     if (!senalMuseActual) {
       card.className = "signal-card";
-      card.innerHTML = "<div class='signal-wait'>⏳ Esperando señal IA...</div>" +
-        "<p class='muted'>Las señales IA vienen del analista propio: órdenes pendientes (entran cuando el precio llega al disparador) y señales Fixed Time (entran en el minuto indicado). Aparecen aquí solas, 24/7.</p>";
+      if (museEnLimite()) {
+        card.innerHTML = "<div class='signal-wait'>⛔ Límite de hoy alcanzado</div>" +
+          "<p class='muted'>Ya viste " + limiteDia() + " señales hoy con tu plan " + planNombre() + ". Las nuevas señales IA aparecerán mañana a las 00:00.</p>";
+      } else {
+        card.innerHTML = "<div class='signal-wait'>⏳ Esperando señal IA...</div>" +
+          "<p class='muted'>Las señales IA vienen del analista propio: órdenes pendientes (entran cuando el precio llega al disparador) y señales Fixed Time (entran en el minuto indicado). Aparecen aquí solas, 24/7.</p>";
+      }
       return;
     }
     var s = senalMuseActual;
@@ -547,6 +566,9 @@
       (s.tipo_orden === "pendiente"
         ? " cuando el precio llegue a " + esc(s.precio_disparador)
         : " en el minuto " + esc(s.hora_entrada)) + "</p>";
+    if (museEnLimite()) {
+      html += "<p class='muted' style='margin-top:8px'>⛔ Llegaste a tu límite de hoy (" + limiteDia() + " señales, plan " + planNombre() + "). Las nuevas señales aparecerán mañana a las 00:00.</p>";
+    }
     card.innerHTML = html;
   }
   function recibirSenalMuse(s, silenciosa) {
@@ -559,6 +581,14 @@
     if (!esNueva && prev && prev.tipo_orden === "mercado" &&
         museVigente(prev) === false && museVigente(s) === true) {
       esNueva = true;
+    }
+    /* La señal cuenta en el plan: cada jugada nueva que aparece es
+       una señal del día. Si ya llegó al límite de su plan, NO aparece. */
+    var key = museKey(s);
+    if (esNueva && museVistasHoy().indexOf(key) === -1) {
+      if (museEnLimite()) { renderMuse(); return; }
+      museMarcarVista(key);
+      registrarUso();
     }
     senalMuseActual = s;
     renderMuse();

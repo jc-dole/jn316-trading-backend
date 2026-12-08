@@ -16,9 +16,9 @@ window.OT_CONFIG = {
 
   /* Planes: señales por día. PRO = ilimitado (null). */
   PLANES: {
-    gratis:  { nombre: "GRATIS",  precio: 0,   limiteDia: 3,        etiqueta: "3 señales/día" },
-    diario:  { nombre: "DIARIO",  precio: 5,   limiteDia: 15,       etiqueta: "15 señales/día", periodo: "día" },
-    basico:  { nombre: "BÁSICO",  precio: 99,  limiteDia: 15,       etiqueta: "15 señales/día", periodo: "mes" },
+    gratis:  { nombre: "GRATIS",  precio: 0,   limiteDia: 10,       etiqueta: "10 señales/día" },
+    diario:  { nombre: "DIARIO",  precio: 5,   limiteDia: 40,       etiqueta: "40 señales/día", periodo: "día" },
+    basico:  { nombre: "BÁSICO",  precio: 99,  limiteDia: 100,      etiqueta: "100 señales/día", periodo: "mes" },
     pro:     { nombre: "PRO",     precio: 199, limiteDia: null,      etiqueta: "Señales ilimitadas", periodo: "mes" }
   },
   AFILIADO_POR_PAGO: 30, /* USD por invitado que pague */
