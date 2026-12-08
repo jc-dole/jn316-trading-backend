@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JN3:16 TRADING — Señales para OlympTrade</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ LOGIN / REGISTRO ============ -->
+  <section id="authScreen" class="card neon lockbox">
+    <div style="text-align:center">
+      <div class="logo" style="margin:0 auto">OT</div>
+      <h1 style="margin-top:10px">JN3:16 TRADING</h1>
+      <p class="sub" style="color:#22e584;font-weight:800">SEÑALES PARA COPIAR A MANO EN OLYMPTRADE</p>
+      <p class="muted">La app te dice el par, la dirección y la temporalidad. Tú la copias a mano en OlympTrade. La app NO se conecta a OlympTrade.</p>
+    </div>
+    <div class="card">
+      <h2 style="text-align:center">💰 Un ingreso extra copiando traders expertos</h2>
+      <p style="text-align:center">Tú no necesitas saber de trading. Los mejores traders de Binance y Bybit ya hacen el trabajo: tú solo copias la señal en OlympTrade, en 1 minuto.</p>
+      <table class="tabla">
+        <tr><td>⏱️ Tiempo</td><td>Unos minutos al día</td></tr>
+        <tr><td>📱 Cómo</td><td>Copias la señal a mano en OlympTrade</td></tr>
+        <tr><td>🛡️ Riesgo</td><td>Tú decides cuánto: la app recomienda el 5% de tu saldo por operación</td></tr>
+        <tr><td>🎯 Ejemplo</td><td>Con $100 de saldo, arriesgas $5 por operación</td></tr>
+      </table>
+      <p class="muted" style="text-align:center">1️⃣ Recibe la señal &nbsp; 2️⃣ Cópiala en OlympTrade &nbsp; 3️⃣ Marca si ganaste o perdiste</p>
+      <p class="muted" style="text-align:center">No es dinero fácil ni garantizado: es una forma de buscar un ingreso extra con cabeza. Primero practica sin arriesgar nada.</p>
+    </div>
+    <label for="authEmail">Tu correo</label>
+    <input id="authEmail" type="email" placeholder="tu-correo@ejemplo.com" autocomplete="email">
+    <label for="authPass">Tu contraseña</label>
+    <input id="authPass" type="password" placeholder="Mínimo 6 caracteres" autocomplete="current-password">
+    <label for="authPass2" id="authPass2Label">Repite tu contraseña</label>
+    <input id="authPass2" type="password" placeholder="Repite tu contraseña" autocomplete="new-password">
+    <button class="btn" id="btnCrearUsuario" type="button">Crear mi cuenta — gratis</button>
+    <button class="btn cyan" id="btnEntrarUsuario" type="button">Ya tengo cuenta — entrar</button>
+    <button class="btn ghost" id="btnReenviarEnlace" type="button">Reenviar enlace de confirmación</button>
+    <p id="authMsg" class="muted"></p>
+    <p class="small muted">Solo por correo, nunca SMS. Al crear tu cuenta te llega un enlace a tu correo para confirmarla: tócalo y luego entra. Tu contraseña la guarda Supabase Auth con hash seguro, nunca en claro y nunca en el código.</p>
+    <p class="small muted">Al crear tu cuenta aceptas la <a href="privacidad.html">Política de Privacidad y Términos</a>.</p>
+    <p class="small muted" id="refMsg"></p>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <div id="appScreen" class="hidden">
+    <header class="top">
+      <div class="logo">OT</div>
+      <div class="title">
+        <h1>JN3:16 TRADING</h1>
+        <div class="sub">SEÑALES PARA COPIAR A MANO EN OLYMPTRADE</div>
+        <div class="muted"><span id="estadoConexion"><span class="dot"></span>Sin backend — esperando señal...</span></div>
+      </div>
+      <div>
+        <span class="pill ok" id="planPill">GRATIS</span>
+        <button class="btn ghost small" id="btnSalir" type="button">Salir</button>
+      </div>
+    </header>
+
+    <nav class="menu" id="mainMenu">
+      <button type="button" data-section="senal" class="active">📡 Señal en vivo</button>
+      <button type="button" data-section="historial">📊 Historial</button>
+      <button type="button" data-section="vip">⚡ VIP 1 MIN</button>
+      <button type="button" data-section="calculadora">🧮 Calculadora</button>
+      <button type="button" data-section="academia">🎓 Academia</button>
+      <button type="button" data-section="chat">💬 Chat</button>
+      <button type="button" data-section="soporte">🆘 Soporte</button>
+      <button type="button" data-section="plan">👤 Mi Plan</button>
+    </nav>
+
+    <!-- PENDIENTES (regla de oro) -->
+    <div id="pendientesBox" class="card hidden" style="border-color:#ffd166">
+      <h3 style="color:#ffd166">📌 Pendiente — la app sigue con el resto</h3>
+      <ul class="list" id="pendientesList"></ul>
+    </div>
+
+    <!-- SEÑAL EN VIVO -->
+    <section id="sec-senal" class="app-section">
+      <div class="card neon">
+        <div class="switch-row">
+          <div>
+            <b>Modo Práctica</b>
+            <p class="muted">En práctica las operaciones NO cuentan en tu historial real ni en tu % de acierto.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="togglePractica"><span class="slider"></span></label>
+        </div>
+        <p class="muted" id="practicaMsg">Modo real: lo que marques cuenta en tu historial.</p>
+      </div>
+
+      <div class="card">
+        <h3>📡 Señal en vivo</h3>
+        <div id="signalCard" class="signal-card">
+          <div class="signal-wait">⏳ Esperando señal...</div>
+          <p class="muted">Sin backend conectado todavía, no hay señales. Cuando el backend esté en vivo, la señal aparece aquí sola. La app NUNCA inventa señales.</p>
+        </div>
+        <p class="muted" id="signalMsg"></p>
+        <div id="signalAcciones" class="hidden" style="text-align:center">
+          <button class="btn" id="btnCopiar" type="button">✅ La copié en OlympTrade</button>
+          <p class="muted">Después de copiarla, marca el resultado:</p>
+          <button class="btn" id="btnGanada" type="button">🟢 GANADA</button>
+          <button class="btn red" id="btnPerdida" type="button">🔴 PERDIDA</button>
+        </div>
+        <div style="text-align:center;margin-top:12px">
+          <a class="btn olymp" href="https://olymptrade.com/pages/referral/?rf=130487761" target="_blank" rel="noopener">¿Aún no tienes tu app OlympTrade? Descárgala aquí, la necesitarás para poner tus operaciones copiadas</a>
+        </div>
+      </div>
+
+      <div class="card" id="museCard">
+        <h3>🤖 Señal Muse (analista propio)</h3>
+        <div id="museSignalCard" class="signal-card">
+          <div class="signal-wait">⏳ Esperando señal Muse...</div>
+          <p class="muted">Las señales Muse vienen del analista propio: órdenes pendientes (entran cuando el precio llega al disparador) y señales Fixed Time (entran en el minuto indicado). Aparecen aquí solas, 24/7.</p>
+        </div>
+        <p class="muted">⚠️ Honestidad: estas señales salen de un backtest de 5 días (2–6 dic 2026, 2,296 operaciones): 53% de acierto y factor de ganancia 1.07, apenas por encima del punto de equilibrio. Es una muestra corta y el pasado no garantiza ganancias. Opera solo dinero que puedas permitirte perder y practica primero.</p>
+      </div>
+
+      <div class="card" id="protectorCard">
+        <h3>🛡️ Protector</h3>
+        <p id="protectorMsg">0 pérdidas seguidas. Todo en orden.</p>
+        <p class="muted">Regla: 2 pérdidas seguidas = aviso. 3 pérdidas seguidas = pausa de 1 hora, sin señales nuevas.</p>
+        <p id="protectorCuenta" class="muted"></p>
+      </div>
+
+      <div class="card">
+        <h3>🚨 Semáforo</h3>
+        <div class="semaforo">
+          <div class="luz verde" id="luzVerde"></div>
+          <div class="luz amarilla" id="luzAmarilla"></div>
+          <div class="luz roja" id="luzRoja"></div>
+          <div><b id="semaforoTxt">Sin datos todavía</b><p class="muted" id="semaforoRegla">Regla: % de acierto de tus operaciones reales — 60% o más = Verde · 45–59% = Amarillo · menos de 45% = Rojo.</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🔔 Alarma</h3>
+        <p class="muted">Suena distinto según la dirección: ALZA tono alto, BAJA tono bajo. También vibra distinto.</p>
+        <div class="row">
+          <div><label for="alarmaSonido">Sonido</label><select id="alarmaSonido"><option value="si">Activado</option><option value="no">Silencio</option></select></div>
+          <div><label for="alarmaVibracion">Vibración</label><select id="alarmaVibracion"><option value="si">Activada</option><option value="no">Apagada</option></select></div>
+        </div>
+        <button class="btn cyan" id="btnProbarAlarma" type="button">🔔 Probar alarma ALZA</button>
+        <button class="btn red" id="btnProbarAlarmaBaja" type="button">🔔 Probar alarma BAJA</button>
+      </div>
+    </section>
+
+    <!-- HISTORIAL -->
+    <section id="sec-historial" class="app-section hidden">
+      <h2>📊 Historial</h2>
+      <div class="card neon">
+        <div class="grid2" id="historialTotals"></div>
+        <p class="muted" id="historialOrigen">Guardado en este teléfono.</p>
+      </div>
+      <div class="card">
+        <h3>Operaciones reales</h3>
+        <ul class="list" id="historialList"></ul>
+      </div>
+    </section>
+
+    <!-- VIP 1 MIN -->
+    <section id="sec-vip" class="app-section hidden">
+      <h2>⚡ VIP 1 MIN — solo PRO</h2>
+      <div class="blur-wrap" id="vipWrap">
+        <div id="vipContenido" class="blurred">
+          <div class="card">
+            <h3>Señales de 1 minuto</h3>
+            <div id="vipSignalCard" class="signal-card">
+              <div class="signal-wait">⏳ Esperando señal VIP...</div>
+              <p class="muted">Las señales de 1 minuto llegan por el mismo canal en vivo.</p>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Últimas señales VIP</h3>
+            <ul class="list" id="vipList"></ul>
+          </div>
+        </div>
+        <div class="blur-overlay hidden" id="vipOverlay">
+          <div style="font-size:40px">🔒</div>
+          <b>VIP 1 MIN es solo para el plan PRO</b>
+          <p class="muted">Tu plan actual no incluye señales de 1 minuto.</p>
+          <button class="btn gold" id="btnHaztePro" type="button">Hazte PRO — $199/mes</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CALCULADORA -->
+    <section id="sec-calculadora" class="app-section hidden">
+      <h2>🧮 ¿Cuánto meto?</h2>
+      <div class="card neon">
+        <p class="muted">La app recomienda arriesgar el <b>5% de tu saldo</b> por operación. Nunca más que eso.</p>
+        <label for="calcSaldo">Tu saldo (USD)</label>
+        <input id="calcSaldo" type="number" min="0" step="0.01" placeholder="Ejemplo: 100">
+        <button class="btn" id="btnCalcular" type="button">Calcular</button>
+        <div class="kv"><span>Monto recomendado por operación (5%)</span><b id="calcResultado">$0.00</b></div>
+        <p class="muted">Ejemplo: saldo $100 → $5.00 por operación. Saldo $50 → $2.50 por operación.</p>
+      </div>
+    </section>
+
+    <!-- ACADEMIA -->
+    <section id="sec-academia" class="app-section hidden">
+      <h2>🎓 Academia</h2>
+      <p class="muted">3 videos para copiar bien, no quemar tu cuenta y usar el Protector.</p>
+      <div id="academiaList"></div>
+    </section>
+
+    <!-- MINI CHAT -->
+    <section id="sec-chat" class="app-section hidden">
+      <h2>💬 Chat de la comunidad</h2>
+      <p class="muted">Todos pueden comentar. Sé respetuoso: el dueño puede borrar cualquier mensaje.</p>
+      <div class="card">
+        <ul class="list" id="chatList"></ul>
+        <p class="muted" id="chatMsg">Cargando mensajes...</p>
+      </div>
+      <div class="card">
+        <label for="chatInput">Tu mensaje</label>
+        <input id="chatInput" type="text" maxlength="500" placeholder="Escribe algo para la comunidad...">
+        <p class="muted" id="chatAliasMsg"></p>
+        <button class="btn" id="btnChatEnviar" type="button">Enviar</button>
+      </div>
+    </section>
+
+    <!-- SOPORTE -->
+    <section id="sec-soporte" class="app-section hidden">
+      <h2>🆘 Soporte</h2>
+      <p class="muted">Escríbele al dueño: dudas, pagos o problemas con la app. Te responde aquí mismo.</p>
+      <div class="card">
+        <ul class="list" id="soporteList"></ul>
+        <p class="muted" id="soporteMsg">Cargando mensajes...</p>
+      </div>
+      <div class="card">
+        <label for="soporteInput">Tu mensaje para soporte</label>
+        <input id="soporteInput" type="text" maxlength="500" placeholder="¿En qué te ayudo?...">
+        <button class="btn" id="btnSoporteEnviar" type="button">Enviar a soporte</button>
+      </div>
+    </section>
+
+    <!-- MI PLAN -->
+    <section id="sec-plan" class="app-section hidden">
+      <h2>👤 Mi Plan</h2>
+      <div class="card neon">
+        <div class="kv"><span>Correo</span><b id="planEmail">—</b></div>
+        <div class="kv"><span>Plan actual</span><b id="planActual">GRATIS</b></div>
+        <div class="kv"><span>Señales usadas hoy</span><b id="planUso">0 / 3</b></div>
+        <div class="progress" style="margin:8px 0"><div id="planUsoBarra" style="width:0%"></div></div>
+        <p class="muted" id="planUsoMsg">El límite se reinicia a las 00:00 (hora local).</p>
+        <div class="kv"><span>Saldo de afiliado</span><b id="planAfiliado">$0.00</b></div>
+        <p class="muted">$30 por cada invitado que pague su plan.</p>
+      </div>
+      <div class="card">
+        <h3>🔗 Tu link de afiliado</h3>
+        <p class="muted">Compártelo: si alguien se registra con tu link y paga, ganas $30.</p>
+        <p class="muted">¿De dónde salen los $30? Cuando tu invitado paga su plan, el dueño te paga $30 de ese mismo pago. Ejemplo: si paga el plan BÁSICO de $99, $30 son para ti y $69 quedan para el dueño. Aquí solo se lleva la cuenta de tu saldo.</p>
+        <div class="script" id="afiliadoLink">—</div>
+        <button class="btn cyan small" id="btnCopiarLink" type="button">Copiar mi link</button>
+        <p id="afiliadoMsg" class="muted"></p>
+      </div>
+      <div class="card">
+        <h3>Cambiar de plan</h3>
+        <div class="grid2" id="planesList"></div>
+        <p class="muted" id="checkoutMsg">El pago se hace por Stripe. Si el checkout todavía no está conectado, el botón te lo dice y no se cobra nada.</p>
+        <button class="btn danger" id="btnCancelarPlan" type="button">Cancelar mi suscripción</button>
+      </div>
+      <div class="card">
+        <h3>Panel del dueño</h3>
+        <p class="muted" id="adminMsg">Solo lo ve el dueño.</p>
+        <a href="admin.html" id="btnAdmin" class="btn gold hidden">👑 Abrir panel del dueño</a>
+      </div>
+    </section>
+
+    <footer>JN3:16 TRADING — Señales para copiar a mano en OlympTrade. La app NO se conecta a OlympTrade.<br>Las señales son información, no garantía de ganancia. Opera con responsabilidad.<br><a href="privacidad.html">Privacidad y Términos</a></footer>
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

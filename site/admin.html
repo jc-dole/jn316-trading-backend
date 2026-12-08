@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JN3:16 TRADING — Panel del Dueño</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">OT</div>
+    <div class="title">
+      <h1>👑 Panel del Dueño</h1>
+      <div class="sub">SOLO EL DUEÑO — JN3:16 TRADING</div>
+    </div>
+    <div><a href="index.html" class="btn ghost small">← Volver a la app</a></div>
+  </header>
+
+  <section id="authAdmin" class="card neon lockbox">
+    <h2>Entra como dueño</h2>
+    <p class="muted">Solo el dueño puede ver este panel.</p>
+    <label for="adminEmail">Tu correo</label>
+    <input id="adminEmail" type="email" placeholder="tu-correo@ejemplo.com" autocomplete="email">
+    <label for="adminPass">Tu contraseña</label>
+    <input id="adminPass" type="password" placeholder="Tu contraseña" autocomplete="current-password">
+    <button class="btn" id="btnEntrarAdmin" type="button">Entrar al panel</button>
+    <p id="adminAuthMsg" class="muted"></p>
+  </section>
+
+  <div id="adminApp" class="hidden">
+    <div class="card neon">
+      <h3>💰 Dinero</h3>
+      <div class="grid2" id="adminTotals"></div>
+      <p class="muted" id="adminTotalesMsg"></p>
+      <button class="btn cyan" id="btnActualizar" type="button">Actualizar lista</button>
+      <button class="btn danger" id="btnSalirAdmin" type="button">Salir</button>
+    </div>
+
+    <div class="card">
+      <h3>👥 Usuarios</h3>
+      <p class="muted" id="adminUsuariosMsg">Pica "Actualizar lista" para verlos.</p>
+      <ul class="list" id="adminUsuariosList"></ul>
+    </div>
+
+    <div class="card">
+      <h3>🆘 Soporte — mensajes de usuarios</h3>
+      <p class="muted" id="adminSoporteMsg">Pica "Actualizar lista" para verlos.</p>
+      <div id="adminSoporteList"></div>
+    </div>
+
+    <div class="card">
+      <h3>🎓 Editor de videos de Academia</h3>
+      <p class="muted">Cambia el título y la URL de cada video. Se guarda en este navegador y la Academia lo lee de inmediato. Si el backend o la tabla de configuración no existen, el cambio vive solo en este teléfono.</p>
+      <div id="adminVideosEditor"></div>
+      <button class="btn" id="btnGuardarVideos" type="button">Guardar videos</button>
+      <button class="btn ghost" id="btnRestablecerVideos" type="button">Restablecer a los 3 videos de fábrica</button>
+      <p id="adminVideosMsg" class="muted"></p>
+    </div>
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script>
+"use strict";
+(function () {
+  var C = window.OT_CONFIG, SB = window.OT_SB;
+  var LS = "ot_copilot_";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+  function lsGet(k, def) { try { var v = localStorage.getItem(LS + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } }
+  function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} }
+  var session = lsGet("session", null);
+
+  function videosActuales() {
+    var g = lsGet("videos_config", null);
+    if (g && g.length >= 3) {
+      /* Si se guardaron solo los 3 primeros, se agregan los videos
+         nuevos de fábrica que falten (p. ej. el tutorial de señales). */
+      var ids = g.map(function (v) { return v.id; });
+      return g.concat(C.VIDEOS_DEFECTO.filter(function (v) { return ids.indexOf(v.id) === -1; }));
+    }
+    return C.VIDEOS_DEFECTO;
+  }
+
+  function cargarDatos() {
+    SB.listarPerfiles(session.access_token).then(function (r) {
+      if (!r.ok) {
+        $("adminUsuariosMsg").textContent = r.falta
+          ? "Pendiente: la tabla ot_perfiles todavía no existe en Supabase. No se puede listar usuarios todavía."
+          : "No se pudo leer los usuarios: " + (r.error || "");
+        return;
+      }
+      var perfiles = r.perfiles || [];
+      var porPlan = { gratis: 0, basico: 0, pro: 0 };
+      perfiles.forEach(function (p) { var k = (p.plan || "gratis").toLowerCase(); if (porPlan[k] !== undefined) porPlan[k]++; });
+      $("adminUsuariosList").innerHTML = perfiles.length ? perfiles.map(function (p) {
+        return "<li><b>" + (p.email || p.id) + "</b> · Plan: <b>" + ((p.plan || "gratis").toUpperCase()) + "</b> · Estado: " + (p.estado || "activo") +
+          " <span class='muted'>· desde " + ((p.creado_en || p.creado) ? new Date(p.creado_en || p.creado).toLocaleDateString("es-MX") : "—") + "</span></li>";
+      }).join("") : "<li class='muted'>Todavía no hay usuarios registrados.</li>";
+      $("adminUsuariosMsg").textContent = perfiles.length + " usuario(s) en total.";
+      $("adminTotals").innerHTML =
+        "<div class='stat'><b>" + perfiles.length + "</b><span>Usuarios totales</span></div>" +
+        "<div class='stat'><b>" + porPlan.gratis + "</b><span>Gratis</span></div>" +
+        "<div class='stat'><b>" + porPlan.basico + "</b><span>Básico</span></div>" +
+        "<div class='stat'><b>" + porPlan.pro + "</b><span>PRO</span></div>";
+      cargarSoporteAdmin(perfiles);
+    }).catch(function () { $("adminUsuariosMsg").textContent = "No se pudo hablar con Supabase."; });
+
+    SB.listarPagos(session.access_token).then(function (r) {
+      if (!r.ok) {
+        $("adminTotalesMsg").textContent = r.falta
+          ? "Pendiente: la tabla ot_pagos todavía no existe. Dinero total: $0.00 (sin datos reales)."
+          : "No se pudo leer los pagos: " + (r.error || "");
+        return;
+      }
+      var pagos = r.pagos || [];
+      var total = pagos.filter(function (p) { return p.estado === "pagado" || !p.estado; })
+        .reduce(function (acc, p) { return acc + (Number(p.monto) || 0); }, 0);
+      $("adminTotalesMsg").textContent = "Dinero total cobrado: $" + total.toFixed(2) + " (" + pagos.length + " pago(s) registrados). Si no hay pagos, muestra $0.00 — nunca se inventa.";
+      var t = $("adminTotals");
+      t.innerHTML += "<div class='stat'><b>$" + total.toFixed(2) + "</b><span>Dinero total</span></div>";
+    }).catch(function () { $("adminTotalesMsg").textContent = "No se pudo hablar con Supabase."; });
+  }
+
+  function cargarSoporteAdmin(perfiles) {
+    var emailPorId = {};
+    (perfiles || []).forEach(function (p) { emailPorId[p.id] = p.email; });
+    SB.listarSoporteTodo(session.access_token).then(function (r) {
+      if (!r.ok) {
+        $("adminSoporteMsg").textContent = r.falta
+          ? "Pendiente: la tabla ot_soporte todavía no existe en Supabase."
+          : "No se pudo leer soporte: " + (r.error || "");
+        return;
+      }
+      var mensajes = r.mensajes || [];
+      if (!mensajes.length) { $("adminSoporteList").innerHTML = ""; $("adminSoporteMsg").textContent = "No hay mensajes de soporte."; return; }
+      $("adminSoporteMsg").textContent = mensajes.length + " mensaje(s) de soporte.";
+      var grupos = {};
+      mensajes.forEach(function (m) { (grupos[m.usuario_id] = grupos[m.usuario_id] || []).push(m); });
+      $("adminSoporteList").innerHTML = Object.keys(grupos).map(function (uid) {
+        var g = grupos[uid].slice().sort(function (a, b) { return new Date(a.creado_en) - new Date(b.creado_en); });
+        var ultimo = g[g.length - 1];
+        return "<div class='card'><b>" + esc(emailPorId[uid] || uid) + "</b> <span class='muted'>· " + g.length + " mensaje(s) · último: " + new Date(ultimo.creado_en).toLocaleString("es-MX") + "</span>" +
+          "<ul class='list'>" + g.map(function (m) {
+            return "<li><b class='" + (m.es_dueno ? "gold" : "cyan") + "'>" + esc(m.es_dueno ? "Soporte 👑" : m.nombre) + "</b> <span class='muted'>" + new Date(m.creado_en).toLocaleString("es-MX") + "</span><br>" + esc(m.mensaje) + "</li>";
+          }).join("") + "</ul>" +
+          "<input data-uid='" + esc(uid) + "' class='soporteRespuesta' type='text' maxlength='500' placeholder='Responder a este usuario...'>" +
+          " <button class='btn small' data-responder='" + esc(uid) + "' type='button'>Responder</button></div>";
+      }).join("");
+      document.querySelectorAll("#adminSoporteList button[data-responder]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var uid = b.getAttribute("data-responder");
+          var inp = document.querySelector("#adminSoporteList input.soporteRespuesta[data-uid='" + uid + "']");
+          var texto = inp.value.trim();
+          if (!texto) return;
+          SB.enviarSoporte({ usuario_id: uid, nombre: "Soporte", mensaje: texto, es_dueno: true }, session.access_token).then(function (r2) {
+            if (r2.ok) cargarDatos();
+            else alert("No se pudo enviar la respuesta: " + (r2.error || ""));
+          });
+        });
+      });
+    }).catch(function () { $("adminSoporteMsg").textContent = "No se pudo hablar con Supabase."; });
+  }
+
+  function renderEditorVideos() {
+    var ed = $("adminVideosEditor");
+    ed.innerHTML = "";
+    videosActuales().forEach(function (v, i) {
+      var div = document.createElement("div");
+      div.className = "card";
+      div.innerHTML =
+        "<label>Título del video " + (i + 1) + "</label><input data-i='" + i + "' data-campo='titulo' value='" + v.titulo.replace(/"/g, "&quot;") + "'>" +
+        "<label>URL o archivo del video " + (i + 1) + "</label><input data-i='" + i + "' data-campo='archivo' value='" + v.archivo.replace(/"/g, "&quot;") + "'>" +
+        "<p class='muted'>Archivo local: videos/nombre.mp4 · o URL completa https://...</p>";
+      ed.appendChild(div);
+    });
+  }
+
+  function entrar() {
+    var email = $("adminEmail").value.trim(), pass = $("adminPass").value;
+    if (!email || !pass) { $("adminAuthMsg").textContent = "Escribe tu correo y tu contraseña."; return; }
+    if (email.toLowerCase() !== C.OWNER_EMAIL) { $("adminAuthMsg").textContent = "Ese correo no es el del dueño. Este panel es solo para el dueño."; return; }
+    $("adminAuthMsg").textContent = "Entrando...";
+    SB.signIn(email, pass).then(function (r) {
+      if (!r.ok) { $("adminAuthMsg").textContent = r.error; return; }
+      session = r.session; lsSet("session", session);
+      $("authAdmin").classList.add("hidden");
+      $("adminApp").classList.remove("hidden");
+      renderEditorVideos();
+      cargarDatos();
+    });
+  }
+
+  $("btnEntrarAdmin").addEventListener("click", entrar);
+  $("btnActualizar").addEventListener("click", cargarDatos);
+  $("btnSalirAdmin").addEventListener("click", function () {
+    if (session) SB.signOut(session.access_token);
+    session = null; lsSet("session", null);
+    $("adminApp").classList.add("hidden");
+    $("authAdmin").classList.remove("hidden");
+  });
+  $("btnGuardarVideos").addEventListener("click", function () {
+    var nuevos = videosActuales().map(function (v) { return { id: v.id, titulo: v.titulo, archivo: v.archivo }; });
+    document.querySelectorAll("#adminVideosEditor input").forEach(function (inp) {
+      nuevos[Number(inp.getAttribute("data-i"))][inp.getAttribute("data-campo")] = inp.value.trim();
+    });
+    lsSet("videos_config", nuevos);
+    $("adminVideosMsg").textContent = "✅ Videos guardados en este navegador. La Academia ya los muestra con los nuevos títulos y URLs.";
+  });
+  $("btnRestablecerVideos").addEventListener("click", function () {
+    lsSet("videos_config", C.VIDEOS_DEFECTO);
+    renderEditorVideos();
+    $("adminVideosMsg").textContent = "Videos restablecidos a los de fábrica.";
+  });
+
+  /* Si ya hay sesión del dueño, entrar directo. */
+  if (session && session.access_token) {
+    SB.getUser(session.access_token).then(function (r) {
+      if (r.ok && r.user.email && r.user.email.toLowerCase() === C.OWNER_EMAIL) {
+        $("authAdmin").classList.add("hidden");
+        $("adminApp").classList.remove("hidden");
+        renderEditorVideos();
+        cargarDatos();
+      }
+    }).catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
