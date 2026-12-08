@@ -530,6 +530,7 @@
       "<span class='pill'>" + (s.tipo_orden === "pendiente" ? "Orden pendiente" : "Fixed Time") + "</span>" +
       "<span class='pill'>x" + esc(s.multiplicador) + "</span>" +
       "<span class='pill'>$" + esc(s.monto == null ? 20 : s.monto) + "</span>" +
+      (s.modo === "Fixed Time" ? "<span class='pill'>⏱ 5 min</span>" : "") +
       "</div>";
     if (s.tipo_orden === "pendiente") {
       html += "<p style='margin-top:8px'><b>🎯 Entra cuando el precio llegue a " + esc(s.precio_disparador) + "</b> (" + esc(s.tipo_pendiente || "") + ")<br>" +
