@@ -755,9 +755,26 @@
       if (user.email === C.OWNER_EMAIL) $("btnAdmin").classList.remove("hidden");
       renderPlan(); syncUso(); cargarHistorialServidor();
     }).catch(function () { renderPlan(); syncUso(); cargarHistorialServidor(); });
-    renderPlan(); renderHistorial(); renderAcademia(); renderSenal(); renderMuse(); renderVip(); conectarWS(); cargarSenalesMuse();
+    renderPlan(); renderHistorial(); renderAcademia(); renderSenal(); renderMuse(); renderVip(); conectarWS(); cargarSenalesMuse(); initHeroTrato();
     cargarChat(); cargarSoporte();
     if (!chatTimer) chatTimer = setInterval(function () { cargarChat(); cargarSoporte(); }, 10000);
+  }
+  function initHeroTrato() {
+    /* Efecto 3D del hero: la imagen se inclina siguiendo el dedo o el mouse. */
+    var hero = $("heroTrato"), inner = $("heroTratoInner");
+    if (!hero || !inner) return;
+    function tilt(e) {
+      var r = hero.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      inner.style.setProperty("--mx", (x * 100) + "%");
+      inner.style.setProperty("--my", (y * 100) + "%");
+      inner.style.transform = "rotateY(" + ((x - .5) * 10) + "deg) rotateX(" + ((.5 - y) * 8) + "deg)";
+    }
+    function reset() { inner.style.transform = ""; }
+    hero.addEventListener("mousemove", tilt);
+    hero.addEventListener("mouseleave", reset);
+    hero.addEventListener("touchmove", function (e) { if (e.touches[0]) tilt(e.touches[0]); }, { passive: true });
+    hero.addEventListener("touchend", reset);
   }
   function initAuth() {
     /* Referido por link (?ref=...) */
