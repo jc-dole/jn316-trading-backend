@@ -30,7 +30,7 @@
   var historialEnServidor = false;
   var senalActual = null;      /* última señal recibida del WS */
   var senalCopiada = false;    /* ya se marcó "La copié" */
-  var senalMuseActual = null;  /* última señal Muse (pendiente o Fixed Time) */
+  var senalMuseActual = null;  /* última señal IA (pendiente o Fixed Time) */
   var museVigenciaTimer = null; /* refresca el letrero VIGENTE/VENCIDA */
   var ws = null;
   var wsConectado = false;      /* true cuando el WebSocket está abierto */
@@ -494,7 +494,7 @@
     $("signalMsg").textContent = enPausa() ? "⛔ Protector en pausa: no copies esta señal." : "";
   }
 
-  /* ---------- Señal Muse (pendiente / Fixed Time) ---------- */
+  /* ---------- Señal IA (pendiente / Fixed Time) ---------- */
   function museKey(s) {
     /* Identidad de la jugada: sin hora_entrada, porque el puente vuelve
        a publicar la misma jugada con otro minuto y eso es un refresco,
@@ -515,8 +515,8 @@
     if (!card) return;
     if (!senalMuseActual) {
       card.className = "signal-card";
-      card.innerHTML = "<div class='signal-wait'>⏳ Esperando señal Muse...</div>" +
-        "<p class='muted'>Las señales Muse vienen del analista propio: órdenes pendientes (entran cuando el precio llega al disparador) y señales Fixed Time (entran en el minuto indicado). Aparecen aquí solas, 24/7.</p>";
+      card.innerHTML = "<div class='signal-wait'>⏳ Esperando señal IA...</div>" +
+        "<p class='muted'>Las señales IA vienen del analista propio: órdenes pendientes (entran cuando el precio llega al disparador) y señales Fixed Time (entran en el minuto indicado). Aparecen aquí solas, 24/7.</p>";
       return;
     }
     var s = senalMuseActual;
@@ -525,7 +525,7 @@
     var html = "<div class='par'>" + esc(s.par) + "</div>" +
       "<div class='dir'>" + (compra ? "⬆️ COMPRA" : "⬇️ VENTA") + "</div>" +
       "<div class='meta'>" +
-      "<span class='pill'>🤖 Señal Muse</span>" +
+      "<span class='pill'>🤖 Señal IA</span>" +
       "<span class='pill'>" + esc(s.modo || "") + "</span>" +
       "<span class='pill'>" + (s.tipo_orden === "pendiente" ? "Orden pendiente" : "Fixed Time") + "</span>" +
       "<span class='pill'>x" + esc(s.multiplicador) + "</span>" +
@@ -577,7 +577,7 @@
     }
   }
   function cargarSenalesMuse() {
-    /* Al entrar (o reconectar) trae la última señal Muse por REST, para
+    /* Al entrar (o reconectar) trae la última señal IA por REST, para
        no depender de estar conectado al WS en el momento en que salió. */
     var b = (C.BACKEND_URL || "").replace(/\/$/, "");
     if (!b) return;
@@ -586,7 +586,7 @@
       for (var i = 0; i < lista.length; i++) {
         if (lista[i] && lista[i].fuente === "Muse") { recibirSenalMuse(lista[i], true); return; }
       }
-    }).catch(function () { /* sin backend: la tarjeta sigue en "Esperando señal Muse..." */ });
+    }).catch(function () { /* sin backend: la tarjeta sigue en "Esperando señal IA..." */ });
   }
 
   /* ---------- VIP 1 MIN ---------- */
