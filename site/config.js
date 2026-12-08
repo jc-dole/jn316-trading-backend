@@ -25,9 +25,6 @@ window.OT_CONFIG = {
 
   /* Videos de Academia (el dueño puede cambiar título y URL desde /admin). */
   VIDEOS_DEFECTO: [
-    { id: "como-copiar",      titulo: "Cómo copiar",       archivo: "videos/como-copiar.mp4" },
-    { id: "no-quemar-cuenta", titulo: "No quemar cuenta",  archivo: "videos/no-quemar-cuenta.mp4" },
-    { id: "protector",        titulo: "Protector",         archivo: "videos/protector.mp4" },
     { id: "tutorial-senales", titulo: "Cómo leer las señales Muse", archivo: "videos/tutorial-senales.mp4" }
   ],
 

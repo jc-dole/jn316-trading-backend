@@ -608,13 +608,15 @@
 
   /* ---------- Academia ---------- */
   function videosConfig() {
+    /* Videos retirados por Dole (2026-12-07): los 3 primeros de Academia
+       ya no se muestran, aunque el teléfono los tenga guardados. */
+    var ELIMINADOS = ["como-copiar", "no-quemar-cuenta", "protector"];
     var guardados = lsGet("videos_config", null);
-    if (guardados && guardados.length >= 3) {
-      /* Si el teléfono guardó solo los 3 primeros, se agregan los videos
-         nuevos de fábrica que falten (p. ej. el tutorial de señales). */
-      var ids = guardados.map(function (v) { return v.id; });
+    if (guardados && guardados.length) {
+      var vivos = guardados.filter(function (v) { return ELIMINADOS.indexOf(v.id) === -1; });
+      var ids = vivos.map(function (v) { return v.id; });
       var extra = C.VIDEOS_DEFECTO.filter(function (v) { return ids.indexOf(v.id) === -1; });
-      return guardados.concat(extra);
+      return vivos.concat(extra);
     }
     return C.VIDEOS_DEFECTO;
   }

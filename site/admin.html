@@ -73,12 +73,14 @@
   var session = lsGet("session", null);
 
   function videosActuales() {
+    /* Videos retirados por Dole (2026-12-07): los 3 primeros de Academia
+       ya no se muestran, aunque el teléfono los tenga guardados. */
+    var ELIMINADOS = ["como-copiar", "no-quemar-cuenta", "protector"];
     var g = lsGet("videos_config", null);
-    if (g && g.length >= 3) {
-      /* Si se guardaron solo los 3 primeros, se agregan los videos
-         nuevos de fábrica que falten (p. ej. el tutorial de señales). */
-      var ids = g.map(function (v) { return v.id; });
-      return g.concat(C.VIDEOS_DEFECTO.filter(function (v) { return ids.indexOf(v.id) === -1; }));
+    if (g && g.length) {
+      var vivos = g.filter(function (v) { return ELIMINADOS.indexOf(v.id) === -1; });
+      var ids = vivos.map(function (v) { return v.id; });
+      return vivos.concat(C.VIDEOS_DEFECTO.filter(function (v) { return ids.indexOf(v.id) === -1; }));
     }
     return C.VIDEOS_DEFECTO;
   }
